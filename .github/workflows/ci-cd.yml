@@ -1,12 +1,13 @@
 name: Express CI/CD
+
 on:
-  push: 
+  push:
     branches: [main]
   pull_request:
     branches: [main]
 
 jobs:
-  test: 
+  test:
     runs-on: ubuntu-latest
 
     steps:
@@ -20,10 +21,12 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
-        
+
       - name: Start and test server
         run: |
-          node index.js &
+          PORT=3000 node index.js &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID || true" EXIT
           curl --retry 10 --retry-connrefused --retry-delay 1 --fail http://localhost:3000/
 
   deploy:
@@ -35,13 +38,5 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Restart application
-        run: pm2 startOrRestart ecosystem.config.cjs
+      - name: Rebuild and restart container
+        run: docker compose up -d --build
