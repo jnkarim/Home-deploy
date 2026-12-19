@@ -1,8 +1,9 @@
 services:
   backend:
     build: .
+    image: 000000000000.dkr.ecr.us-east-1.localhost:4566/my-node-app:v1
     ports:
       - "4000:3000"
-    environment:
-      - PORT=3000
+    env_file:
+      - app.env
     restart: unless-stopped

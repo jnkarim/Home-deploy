@@ -38,5 +38,27 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Rebuild and restart container
-        run: docker compose up -d --build
+      - name: Login to Floci ECR
+        run: |
+          docker run --rm -e AWS_ACCESS_KEY_ID=test -e AWS_SECRET_ACCESS_KEY=test -e AWS_DEFAULT_REGION=us-east-1 amazon/aws-cli --endpoint-url http://host.docker.internal:4566 ecr get-login-password | docker login --username AWS --password-stdin 000000000000.dkr.ecr.us-east-1.localhost:4566
+
+      - name: Retrieve application secrets
+        shell: pwsh
+        run: |
+          $secret = docker run --rm -e AWS_ACCESS_KEY_ID=test -e AWS_SECRET_ACCESS_KEY=test -e AWS_DEFAULT_REGION=us-east-1 amazon/aws-cli --endpoint-url http://host.docker.internal:4566 secretsmanager get-secret-value --secret-id deployment-practice/be/app --query SecretString --output text
+
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          ($secret | ConvertFrom-Json -AsHashtable).GetEnumerator() | ForEach-Object {
+            "$($_.Key)=$($_.Value)"
+          } | Set-Content -Encoding utf8 app.env
+
+      - name: Build and push
+        run: |
+          docker compose build backend
+          docker compose push backend
+
+      - name: Deploy
+        run: |
+          docker compose pull backend
+          docker compose up -d --no-build --no-deps backend
