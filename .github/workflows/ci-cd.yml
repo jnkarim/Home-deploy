@@ -98,6 +98,6 @@ jobs:
           scp "${OPTS[@]}" -P 2222 compose.yml app.env "$TARGET:$DIR/"
 
           ssh "${OPTS[@]}" -p 2222 "$TARGET" \
-          "cd /d $DIR && set DOCKER_CONFIG=C:\Users\jnkarim\deployment-practice\.docker&& docker compose -p deployment-practice pull && docker compose -p deployment-practice up -d --no-build"
+            'cd /d C:\Users\jnkarim\deployment-practice && set "DOCKER_CONFIG=C:\Users\jnkarim\deployment-practice\.docker" && "C:\Program Files\Docker\Docker\resources\cli-plugins\docker-compose.exe" -p deployment-practice pull && "C:\Program Files\Docker\Docker\resources\cli-plugins\docker-compose.exe" -p deployment-practice up -d --no-build'
 
           curl --retry 10 --retry-all-errors --retry-delay 2 --max-time 10 --fail https://api.jnkarim.me/
