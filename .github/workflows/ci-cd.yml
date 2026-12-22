@@ -45,6 +45,12 @@ jobs:
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64.deb -o /tmp/cloudflared.deb
           sudo dpkg -i /tmp/cloudflared.deb
 
+      - name: Configure Docker registry
+        run: |
+          sudo mkdir -p /etc/docker
+          echo '{"insecure-registries":["000000000000.dkr.ecr.us-east-1.localhost:4566"]}' | sudo tee /etc/docker/daemon.json
+          sudo systemctl restart docker
+
       - name: Configure SSH
         env:
           SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
