@@ -11,6 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -60,34 +61,42 @@ jobs:
           chmod 700 ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
 
       - name: Build and deploy
         run: |
-          cloudflared access tcp --hostname floci.jnkarim.me --url localhost:4566 &
+          set -euo pipefail
+
+          cloudflared access tcp --hostname floci.jnkarim.me --url 127.0.0.1:4566 &
           FLOCI_PID=$!
-          cloudflared access tcp --hostname ssh.jnkarim.me --url localhost:2222 &
+
+          cloudflared access tcp --hostname windows-ssh.jnkarim.me --url 127.0.0.1:2222 &
           SSH_PID=$!
+
           trap 'kill "$FLOCI_PID" "$SSH_PID" || true; rm -f app.env' EXIT
 
-          curl --retry 10 --retry-all-errors --fail http://localhost:4566/_localstack/health
+          curl --retry 10 --retry-all-errors --retry-delay 2 --max-time 10 --fail http://127.0.0.1:4566/_localstack/health
+
           echo "127.0.0.1 ${REGISTRY%:*}" | sudo tee -a /etc/hosts
 
-          aws --endpoint-url http://localhost:4566 ecr get-login-password | docker login -u AWS --password-stdin "$REGISTRY"
+          aws --endpoint-url http://127.0.0.1:4566 ecr get-login-password |
+            docker login -u AWS --password-stdin "$REGISTRY"
 
           docker build -t "$REGISTRY/my-node-app:v1" .
           docker push "$REGISTRY/my-node-app:v1"
 
-          aws --endpoint-url http://localhost:4566 secretsmanager get-secret-value \
+          aws --endpoint-url http://127.0.0.1:4566 secretsmanager get-secret-value \
             --secret-id deployment-practice/be/app --query SecretString --output text |
             jq -r 'to_entries[] | "\(.key)=\(.value)"' > app.env
 
-          OPTS=(-o HostKeyAlias=ssh.jnkarim.me -o StrictHostKeyChecking=yes -o BatchMode=yes)
-          TARGET="$SSH_USER@localhost"
+          OPTS=(-o HostKeyAlias=windows-ssh.jnkarim.me -o StrictHostKeyChecking=yes -o BatchMode=yes)
+          TARGET="$SSH_USER@127.0.0.1"
           DIR="C:/Users/jnkarim/deployment-practice"
 
           ssh "${OPTS[@]}" -p 2222 "$TARGET" "powershell -Command New-Item -ItemType Directory -Force $DIR"
+
           scp "${OPTS[@]}" -P 2222 compose.yml app.env "$TARGET:$DIR/"
+
           ssh "${OPTS[@]}" -p 2222 "$TARGET" "cd /d $DIR && docker compose -p deployment-practice pull && docker compose -p deployment-practice up -d --no-build"
 
-          curl --retry 10 --retry-all-errors --fail https://api.jnkarim.me/
+          curl --retry 10 --retry-all-errors --retry-delay 2 --max-time 10 --fail https://api.jnkarim.me/
